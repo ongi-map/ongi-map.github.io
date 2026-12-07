@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>온기 지도 · 대구 한파쉼터 안내</title>
+<meta name="description" content="대구 한파쉼터의 위치, 운영시간, 문의 전화를 큰 글씨와 음성으로 안내합니다.">
+<meta name="theme-color" content="#15514F">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="styles.css">
+<script>
+  // 화면 깜빡임을 막기 위해 저장된 글자 크기와 화면 설정을 먼저 적용한다
+  (function () {
+    try {
+      var d = document.documentElement;
+      d.dataset.size = localStorage.getItem('size') || '1';
+      d.dataset.theme = localStorage.getItem('theme') || 'auto';
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body>
+<a class="skip" href="#results-title">검색 결과로 바로 가기</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M6 22 24 7l18 15v19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z" fill="currentColor"/><path d="M24 20c-3 4-6 6-6 10a6 6 0 0 0 12 0c0-4-3-6-6-10z" fill="var(--accent)"/></svg>
+      <div>
+        <h1>온기 지도</h1>
+        <p class="brand-sub">대구 한파쉼터 안내</p>
+      </div>
+    </div>
+    <button class="btn ghost settings-toggle" type="button" aria-expanded="false" aria-controls="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      <span>글자·화면</span>
+    </button>
+  </div>
+  <section id="settings" class="settings wrap" hidden aria-label="글자 크기와 화면 설정">
+    <div class="setting">
+      <h2 class="setting-title">글자 크기</h2>
+      <div class="seg" role="group" aria-label="글자 크기">
+        <button type="button" data-size="1">보통</button>
+        <button type="button" data-size="2">크게</button>
+        <button type="button" data-size="3">아주 크게</button>
+      </div>
+    </div>
+    <div class="setting">
+      <h2 class="setting-title">화면</h2>
+      <div class="seg" role="group" aria-label="화면 색">
+        <button type="button" data-theme="light">밝게</button>
+        <button type="button" data-theme="dark">어둡게</button>
+        <button type="button" data-theme="contrast">선명하게</button>
+        <button type="button" data-theme="auto">기기 설정</button>
+      </div>
+    </div>
+    <div class="setting" id="install-box" hidden>
+      <h2 class="setting-title">휴대폰에 설치</h2>
+      <button type="button" class="btn" id="install-btn">홈 화면에 추가하기</button>
+    </div>
+  </section>
+</header>
+
+<div class="alert-119 wrap" role="note">
+  <strong>몸이 많이 차갑고 정신이 흐리거나 말이 어눌하면 바로 <a href="tel:119">119</a>에 전화하세요.</strong>
+</div>
+
+<main class="wrap">
+  <section class="finder" aria-labelledby="finder-title">
+    <h2 id="finder-title" class="sr-only">쉼터 찾기</h2>
+    <button type="button" class="btn primary huge" id="locate-btn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/></svg>
+      <span>내 주변 쉼터 찾기</span>
+    </button>
+    <p class="hint" id="locate-msg" aria-live="polite">버튼을 누르면 지금 있는 곳에서 가까운 순서로 보여드려요.</p>
+
+    <div class="or"><span>또는 동네를 골라 찾기</span></div>
+
+    <div class="filters">
+      <label class="field">
+        <span>구·군</span>
+        <select id="gu-select"></select>
+      </label>
+      <label class="field">
+        <span>읍·면·동</span>
+        <select id="dong-select"></select>
+      </label>
+      <label class="field wide">
+        <span>이름이나 주소로 찾기</span>
+        <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="예: 화원, 경로당, 행정복지센터">
+      </label>
+    </div>
+
+    <fieldset class="types">
+      <legend>쉼터 종류</legend>
+      <div class="chips" id="type-chips"></div>
+    </fieldset>
+
+    <label class="switch">
+      <input type="checkbox" id="open-now">
+      <span class="switch-ui" aria-hidden="true"></span>
+      <span>지금 문 연 곳만 보기 <small>(운영시간이 등록된 곳만 해당)</small></span>
+    </label>
+  </section>
+
+  <section class="results" aria-labelledby="results-title">
+    <div class="results-head">
+      <h2 id="results-title" tabindex="-1">쉼터 목록</h2>
+      <p id="count" aria-live="polite"></p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="보기 방식">
+      <button type="button" role="tab" id="tab-list" aria-selected="true" aria-controls="list-panel">목록으로 보기</button>
+      <button type="button" role="tab" id="tab-map" aria-selected="false" aria-controls="map-panel">지도로 보기</button>
+    </div>
+    <div id="list-panel" role="tabpanel" aria-labelledby="tab-list">
+      <div id="list"></div>
+      <button type="button" class="btn more" id="more-btn" hidden></button>
+    </div>
+    <div id="map-panel" role="tabpanel" aria-labelledby="tab-map" hidden>
+      <div id="map" aria-label="쉼터 지도"></div>
+      <p class="hint">지도의 점을 누르면 쉼터 이름과 전화번호가 나와요.</p>
+    </div>
+  </section>
+
+  <section class="print-tools" aria-labelledby="print-title">
+    <h2 id="print-title">종이 안내문 만들기</h2>
+    <p>지금 고른 구·군과 읍·면·동의 쉼터를 큰 글씨 표로 인쇄합니다. 경로당이나 게시판에 붙일 때 쓰세요.</p>
+    <button type="button" class="btn" id="print-btn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></svg>
+      <span>안내문 인쇄하기</span>
+    </button>
+  </section>
+
+  <section class="about" aria-labelledby="about-title">
+    <h2 id="about-title">이 안내에 대해</h2>
+    <details>
+      <summary>정보는 어디에서 왔나요?</summary>
+      <p id="source-text"></p>
+      <p>운영시간이 등록되지 않은 쉼터는 '운영시간 정보 없음'으로 표시합니다. 공휴일 운영은 다를 수 있으니 가기 전에 전화로 확인하세요.</p>
+    </details>
+    <details>
+      <summary>'학생 현장 확인' 표시는 무엇인가요?</summary>
+      <p>포산고등학교 학생들이 직접 쉼터를 찾아가 안내판, 개방 여부, 실내 온도 등을 확인한 결과입니다. 확인한 날짜를 함께 적습니다. 표시가 없는 곳은 아직 확인하지 않은 곳입니다.</p>
+    </details>
+    <details>
+      <summary>정보가 실제와 다르면 어떻게 하나요?</summary>
+      <p>쉼터가 닫혀 있거나 안내가 틀리면 <a href="https://www.safetyreport.go.kr" target="_blank" rel="noopener">안전신문고</a>(앱 또는 누리집)로 신고할 수 있습니다. 쉼터 안에 붙은 담당자 연락처로 전화해도 됩니다.</p>
+    </details>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>포산고등학교 지식나래포럼 사후 실천 활동으로 만든 안내입니다.</p>
+    <p id="foot-source"></p>
+  </div>
+</footer>
+
+<section id="print-sheet" aria-hidden="true"></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
