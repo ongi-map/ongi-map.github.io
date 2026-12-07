@@ -251,18 +251,24 @@ function renderPrintSheet(list) {
   const now = seoulNow();
   const area = state.pos ? '내 주변' : [state.gu || '대구', state.dong].filter(Boolean).join(' ');
   const limit = state.pos ? 30 : 60;
-  const rows = list.slice(0, limit).map((s) => {
+  const typeOrder = { 공공시설: 0, '은행·편의점 등': 1, 경로당: 2 };
+  const sheet = state.pos ? list.slice(0, limit) : list.slice()
+    .sort((a, b) => (typeOrder[a.type] ?? 3) - (typeOrder[b.type] ?? 3) || a.name.localeCompare(b.name, 'ko')).slice(0, limit);
+  const rows = sheet.map((s) => {
     const st = statusOf(s, now);
     const hours = st.k === 'unknown' ? '전화로 확인' : `${esc(daysText(s.days))}<br>${esc(s.open)}~${esc(s.close)}`;
-    return `<tr><td class="name">${esc(s.name)}</td><td>${esc(s.addr.replace(/^대구광역시\s*/, ''))}</td><td>${hours}</td><td class="tel">${esc(s.phone || '')}</td></tr>`;
+    const addr = s.addr.replace(/^대구광역시\s*/, '').replace(new RegExp('^' + s.gu + '\\s*'), '');
+    return `<tr><td class="name">${esc(s.name)}</td><td>${esc(addr)}</td><td>${hours}</td><td class="tel">${esc(s.phone || '')}</td></tr>`;
   }).join('');
   $('#print-sheet').innerHTML = `
     <h1>${esc(area)} 한파쉼터 안내</h1>
     <p class="ps-sub">추운 날에는 가까운 한파쉼터에서 몸을 녹이세요. 가기 전에 전화로 문이 열려 있는지 물어보면 좋습니다.</p>
     <table><colgroup><col class="c-name"><col class="c-addr"><col class="c-hours"><col class="c-tel"></colgroup><thead><tr><th>쉼터 이름</th><th>주소</th><th>운영시간</th><th>문의 전화</th></tr></thead><tbody>${rows}</tbody></table>
     ${list.length > limit ? `<p>이 밖에도 ${list.length - limit}곳이 더 있습니다. 읍·면·동을 골라 다시 인쇄하세요.</p>` : ''}
+    <div class="ps-end">
     <p class="ps-119">몸이 많이 차갑고 정신이 흐리거나 말이 어눌하면 바로 119에 전화하세요.</p>
-    <p class="ps-foot">출처: ${esc(state.meta.source || '')} (${esc(state.meta.snapshot || '')} 기준). 포산고등학교 지식나래포럼 학생 제작.</p>`;
+    <p class="ps-foot">휴대폰으로 보기: ongi-map.github.io (온기 지도) · 출처: ${esc(state.meta.source || '')}, ${esc(state.meta.snapshot || '')} 기준 · 포산고등학교 지식나래포럼 학생 제작</p>
+    </div>`;
 }
 
 /* ---------- 설정 ---------- */
