@@ -13,7 +13,7 @@ const $ = (s) => document.querySelector(s);
 const state = {
   all: [], verify: {}, meta: {},
   gu: DEFAULT_GU, dong: '', q: '', types: new Set(TYPES), openNow: false,
-  pos: null, shown: PAGE, view: 'list', focusId: null, lang: 'ko',
+  pos: null, shown: PAGE, view: 'map', focusId: null, selId: null, lang: 'ko',
 };
 
 /* ---------- 언어 ---------- */
@@ -192,6 +192,7 @@ function render() {
   more.hidden = left <= 0;
   more.textContent = t('more', left);
   if (state.view === 'map') drawMap(list);
+  renderMapCard();
   renderPrintSheet(list);
 }
 
@@ -221,36 +222,80 @@ function ensureMap() {
   markerLayer = L.layerGroup().addTo(map);
   return true;
 }
+const TYPE_COLOR = { 공공시설: '#15514F', 경로당: '#B5651D', '은행·편의점 등': '#4A58B0' };
+function markerStyle(s, st, sel) {
+  const base = { radius: sel ? 17 : 12, weight: 3, color: '#ffffff', fillColor: TYPE_COLOR[s.type] || '#444', fillOpacity: 1, dashArray: null };
+  if (st.k === 'open') { base.color = '#1E9E4A'; base.weight = 5; }
+  else if (st.k === 'closed') { base.fillOpacity = 0.4; }
+  else { base.color = '#333333'; base.weight = 3; base.dashArray = '4 4'; }
+  if (sel) { base.weight += 2; base.color = st.k === 'open' ? '#1E9E4A' : '#111111'; }
+  return base;
+}
+let lastPts = [];
 function drawMap(list) {
   if (!ensureMap()) return;
   markerLayer.clearLayers();
   const now = seoulNow();
-  const color = { 공공시설: '#15514F', 경로당: '#C8781E', '은행·편의점 등': '#5B6BBF' };
   const pts = [];
-  list.forEach((s) => {
+  // 선택된 점이 맨 위에 오도록 마지막에 그린다
+  const ordered = list.slice().sort((a, b) => (a.id === state.selId) - (b.id === state.selId));
+  ordered.forEach((s) => {
     const st = statusOf(s, now);
-    const m = L.circleMarker([s.lat, s.lng], { radius: 12, weight: 3, color: '#fff', fillColor: color[s.type] || '#444', fillOpacity: 1 });
-    m.bindPopup(`<strong>${esc(s.name)}</strong><br>${esc(st.t)}<br>${esc(s.addr)}${s.phone ? `<br><a class="pop-call" href="tel:${esc(s.phone.replace(/-/g, ''))}">${esc(t('pop_call'))} ${esc(s.phone)}</a>` : ''}`);
+    const m = L.circleMarker([s.lat, s.lng], markerStyle(s, st, s.id === state.selId));
+    m.bindTooltip(s.name, { direction: 'top', offset: [0, -10] });
+    m.on('click', () => selectShelter(s.id, false));
     m.addTo(markerLayer);
     m._sid = s.id;
     pts.push([s.lat, s.lng]);
   });
+  lastPts = pts;
   if (state.pos) {
-    L.circleMarker([state.pos.lat, state.pos.lng], { radius: 12, weight: 4, color: '#C8781E', fillColor: '#fff', fillOpacity: 1 })
-      .bindTooltip(t('my_loc'), { permanent: true, direction: 'top' }).addTo(markerLayer);
+    L.circleMarker([state.pos.lat, state.pos.lng], { radius: 11, weight: 4, color: '#ffffff', fillColor: '#D93025', fillOpacity: 1 })
+      .bindTooltip(t('my_loc'), { permanent: true, direction: 'top', offset: [0, -10] }).addTo(markerLayer);
   }
   setTimeout(() => map.invalidateSize(), 50);
   if (state.focusId) {
     const s = state.all.find((x) => x.id === state.focusId);
-    if (s) {
-      map.setView([s.lat, s.lng], 17);
-      markerLayer.eachLayer((l) => { if (l._sid === s.id) l.openPopup(); });
-      return;
-    }
+    state.focusId = null;
+    if (s) { map.setView([s.lat, s.lng], 17); return; }
   }
+  fitMap();
+}
+function fitMap() {
+  if (!map) return;
   if (state.pos) map.setView([state.pos.lat, state.pos.lng], 15);
-  else if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
+  else if (lastPts.length) map.fitBounds(lastPts, { padding: [30, 30], maxZoom: 16 });
   else map.setView([35.8714, 128.6014], 11);
+}
+function selectShelter(id, pan) {
+  state.selId = id;
+  const s = state.all.find((x) => x.id === id);
+  if (!s) return;
+  if (pan && map) map.setView([s.lat, s.lng], 17);
+  drawMapKeep();
+  renderMapCard();
+}
+// 시점을 바꾸지 않고 점만 다시 그린다
+function drawMapKeep() {
+  if (!map) return;
+  const c = map.getCenter(), z = map.getZoom();
+  drawMap(filtered());
+  map.setView(c, z, { animate: false });
+}
+function renderMapCard() {
+  const box = $('#map-card');
+  if (!box) return;
+  const s = state.selId && filtered().find((x) => x.id === state.selId);
+  if (!s) { state.selId = null; box.innerHTML = `<p class="hint">${esc(t('map_pick'))}</p>`; return; }
+  box.innerHTML = cardHTML(s, seoulNow())
+    .replace(/<button type="button" class="btn" data-onmap="[^"]*">[\s\S]*?<\/button>/, '')
+    .replace(/actions n(\d)/, (m, n) => `actions n${n - 1}`)
+    .replace(/id="c-/, 'id="mc-').replace(/id="n-/, 'id="mn-').replace(/aria-labelledby="n-/, 'aria-labelledby="mn-')
+    .replace(' is-focus', '');
+}
+function fillLegend() {
+  const el = $('#lg-types');
+  if (el) el.innerHTML = TYPES.map((ty) => `<li><span class="dot" style="background:${TYPE_COLOR[ty]}" aria-hidden="true"></span>${esc(typeLabel(ty))}</li>`).join('');
 }
 
 function setView(v) {
@@ -260,6 +305,7 @@ function setView(v) {
   $('#list-panel').hidden = v !== 'list';
   $('#map-panel').hidden = v !== 'map';
   if (v === 'map') drawMap(filtered());
+  else if (state.shown < PAGE) state.shown = PAGE;
 }
 
 /* ---------- 음성 안내 ---------- */
@@ -368,6 +414,7 @@ function applyLang() {
     $('#foot-source').textContent = t('src_prefix') + src;
   }
   if (!state.pos) $('#locate-msg').textContent = t('locate_hint');
+  fillLegend();
   if (state.all.length) { fillGu(); fillDong(); fillChips(); render(); }
 }
 function setLang(code) {
@@ -438,13 +485,21 @@ function bind() {
   $('#more-btn').addEventListener('click', () => { state.shown += PAGE; render(); });
   $('#tab-list').addEventListener('click', () => setView('list'));
   $('#tab-map').addEventListener('click', () => { state.focusId = null; setView('map'); });
+  $('#map-fit').addEventListener('click', () => { state.selId = null; fitMap(); drawMapKeep(); renderMapCard(); });
+  $('#map-locate').addEventListener('click', () => { state.selId = null; locate(); });
+  $('#map-card').addEventListener('click', (e) => {
+    const sp = e.target.closest('[data-speak]');
+    if (sp) { const s = state.all.find((x) => x.id === sp.dataset.speak); if (s) speak(s); return; }
+    const sh = e.target.closest('[data-show]');
+    if (sh) { const s = state.all.find((x) => x.id === sh.dataset.show); if (s) showKorean(s); }
+  });
   $('#list').addEventListener('click', (e) => {
     const sp = e.target.closest('[data-speak]');
     if (sp) { const s = state.all.find((x) => x.id === sp.dataset.speak); if (s) speak(s); return; }
     const sh = e.target.closest('[data-show]');
     if (sh) { const s = state.all.find((x) => x.id === sh.dataset.show); if (s) showKorean(s); return; }
     const om = e.target.closest('[data-onmap]');
-    if (om) { state.focusId = om.dataset.onmap; setView('map'); $('#map-panel').scrollIntoView({ behavior: 'smooth' }); }
+    if (om) { state.selId = om.dataset.onmap; state.focusId = om.dataset.onmap; setView('map'); renderMapCard(); $('#map-panel').scrollIntoView({ behavior: 'smooth' }); }
   });
   $('#print-btn').addEventListener('click', () => window.print());
 

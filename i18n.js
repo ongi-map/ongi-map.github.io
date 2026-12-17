@@ -1,5 +1,5 @@
 /* 온기 지도 — 화면 문구 번역
- * ko: 원문 / en·vi·zh: AI 번역 초안 (원어민 검수 전, 2026-12-17)
+ * ko: 원문 / en·vi·zh·uz: AI 번역 초안 (원어민 검수 전, 2026-12-17)
  * 쉼터 이름·주소는 번역하지 않는다 (현장 간판·택시·지도 검색과 맞춰야 하므로 한국어 원문 유지).
  * 함수형 문구는 숫자·이름을 받아 문장을 만든다.
  */
@@ -10,6 +10,7 @@ const LANGS = [
   { code: 'en', native: 'English', bcp: 'en-US' },
   { code: 'vi', native: 'Tiếng Việt', bcp: 'vi-VN' },
   { code: 'zh', native: '中文', bcp: 'zh-CN' },
+  { code: 'uz', native: 'Oʻzbekcha', bcp: 'uz-UZ' },
 ];
 
 /* 검수 상태: 원어민 검수 후 reviewed 로 바꾸고 reviewer·date 를 적는다 */
@@ -17,6 +18,7 @@ const REVIEW = {
   en: { reviewed: false, reviewer: '', date: '' },
   vi: { reviewed: false, reviewer: '', date: '' },
   zh: { reviewed: false, reviewer: '', date: '' },
+  uz: { reviewed: false, reviewer: '', date: '' },
 };
 
 /* 구·군 공식 영문·중문 표기 */
@@ -25,16 +27,19 @@ const GU_NAME = {
   zh: { 중구: '中区', 동구: '东区', 서구: '西区', 남구: '南区', 북구: '北区', 수성구: '寿城区', 달서구: '达西区', 달성군: '达城郡', 군위군: '军威郡' },
 };
 GU_NAME.vi = GU_NAME.en;
+GU_NAME.uz = GU_NAME.en;
 
 const DAYS = {
   ko: { 월: '월', 화: '화', 수: '수', 목: '목', 금: '금', 토: '토', 일: '일' },
   en: { 월: 'Mon', 화: 'Tue', 수: 'Wed', 목: 'Thu', 금: 'Fri', 토: 'Sat', 일: 'Sun' },
   vi: { 월: 'T2', 화: 'T3', 수: 'T4', 목: 'T5', 금: 'T6', 토: 'T7', 일: 'CN' },
   zh: { 월: '周一', 화: '周二', 수: '周三', 목: '周四', 금: '周五', 토: '周六', 일: '周日' },
+  uz: { 월: 'Du', 화: 'Se', 수: 'Ch', 목: 'Pa', 금: 'Ju', 토: 'Sh', 일: 'Ya' },
 };
 
 const I18N = {
   ko: {
+    map_fit: '전체 보기', lg_title: '점 모양 보는 법', lg_open: '지금 운영 중 (초록 테두리)', lg_closed: '지금 닫힘 (흐린 점)', lg_unknown: '운영시간 모름 (점선 테두리)', map_pick: '지도에서 점을 누르면 여기에 쉼터 정보가 나와요.',
     title: '온기 지도 · 대구 한파쉼터 안내',
     skip: '검색 결과로 바로 가기',
     brand: '온기 지도', brand_sub: '대구 한파쉼터 안내',
@@ -101,6 +106,7 @@ const I18N = {
   },
 
   en: {
+    map_fit: 'Show all', lg_title: 'How to read the dots', lg_open: 'Open now (green ring)', lg_closed: 'Closed now (faded dot)', lg_unknown: 'Hours unknown (dashed ring)', map_pick: 'Tap a dot on the map to see the shelter here.',
     title: 'Ongi Map · Cold Weather Shelters in Daegu',
     skip: 'Skip to results',
     brand: 'Ongi Map', brand_sub: 'Cold weather shelters in Daegu',
@@ -167,6 +173,7 @@ const I18N = {
   },
 
   vi: {
+    map_fit: 'Xem tất cả', lg_title: 'Cách đọc các chấm', lg_open: 'Đang mở cửa (viền xanh lá)', lg_closed: 'Đang đóng cửa (chấm mờ)', lg_unknown: 'Không rõ giờ (viền nét đứt)', map_pick: 'Chạm vào một chấm trên bản đồ để xem thông tin ở đây.',
     title: 'Ongi Map · Điểm tránh rét ở Daegu',
     skip: 'Đi đến kết quả',
     brand: 'Ongi Map', brand_sub: 'Điểm tránh rét ở Daegu',
@@ -233,6 +240,7 @@ const I18N = {
   },
 
   zh: {
+    map_fit: '显示全部', lg_title: '圆点说明', lg_open: '正在开放（绿色外圈）', lg_closed: '目前关闭（浅色圆点）', lg_unknown: '开放时间不明（虚线外圈）', map_pick: '点击地图上的圆点，避寒所信息会显示在这里。',
     title: 'Ongi Map 温暖地图 · 大邱避寒所',
     skip: '跳到搜索结果',
     brand: '温暖地图', brand_sub: '大邱避寒所指南',
@@ -296,6 +304,72 @@ const I18N = {
     src_basis: (snap, n) => `截至 ${snap}，共 ${n} 处。`, src_link: '查看原始资料', src_prefix: '资料：',
     load_fail_t: '无法加载避寒所信息。', load_fail_b: '请检查网络连接后重新打开。',
     show_title: '请把这个画面给韩国人看', show_close: '关闭', reads_as: '读法',
+  },
+  uz: {
+    map_fit: 'Hammasini koʻrsatish', lg_title: 'Nuqtalarni qanday oʻqish', lg_open: 'Hozir ochiq (yashil halqa)', lg_closed: 'Hozir yopiq (xira nuqta)', lg_unknown: 'Ish vaqti nomaʼlum (uzuq halqa)', map_pick: 'Xaritadagi nuqtani bossangiz, joy haqidagi maʼlumot shu yerda chiqadi.',
+    title: 'Ongi Map · Tegu shahridagi sovuqdan panoh joylari',
+    skip: 'Natijalarga oʻtish',
+    brand: 'Ongi Map', brand_sub: 'Tegu (Daegu) shahridagi sovuqdan panoh joylari',
+    lang_label: 'Til',
+    settings_btn: 'Matn va ekran', settings_label: 'Matn oʻlchami va ekran sozlamalari',
+    size_title: 'Matn oʻlchami', size_1: 'Oddiy', size_2: 'Katta', size_3: 'Juda katta',
+    theme_title: 'Ekran', theme_group: 'Ekran ranglari', theme_light: 'Yorugʻ', theme_dark: 'Qorongʻi', theme_contrast: 'Yuqori kontrast', theme_auto: 'Qurilma sozlamasi',
+    install_title: 'Telefonga oʻrnatish', install_btn: 'Bosh ekranga qoʻshish',
+    alert_label: 'Shoshilinch',
+    alert119: 'Agar kimdir juda sovqotgan boʻlsa, hushi joyida boʻlmasa yoki tili duduqlansa, darhol <a href="tel:119">119</a> ga qoʻngʻiroq qiling.',
+    alert1345: 'Chet elliklar uchun maʼlumot markazi <a href="tel:1345">1345</a>: oʻzbek tili yoʻq, rus tilida yordam bor (ish kunlari 9:00–18:00; 18:00 dan keyin faqat koreys, ingliz, xitoy tillari).',
+    mt_notice: 'Bu oʻzbekcha matn sunʼiy intellekt yordamida tarjima qilingan va hali ona tilida soʻzlashuvchi tomonidan tekshirilmagan. Panoh joylarining nomi va manzili lavhalar bilan solishtirish va boshqalarga koʻrsatish uchun koreys tilida qoldirilgan.',
+    finder_title: 'Panoh joyini topish',
+    locate_btn: 'Yaqinimdagi panoh joylari',
+    locate_hint: 'Tugmani bossangiz, eng yaqin joylar birinchi koʻrsatiladi.',
+    or_text: 'Yoki hududni tanlang',
+    gu_label: 'Tuman', dong_label: 'Shaharcha / mahalla',
+    q_label: 'Nom yoki manzil boʻyicha qidirish (koreyscha)', q_ph: 'masalan: 현풍, 행정복지센터',
+    types_legend: 'Joy turi',
+    open_now: 'Faqat hozir ochiq joylar <small>(ish vaqti roʻyxatdan oʻtganlari)</small>',
+    results_title: 'Panoh joylari', tabs_label: 'Koʻrinish', tab_list: 'Roʻyxat', tab_map: 'Xarita',
+    map_label: 'Panoh joylari xaritasi', map_hint: 'Xaritadagi nuqtani bossangiz, pastda joy haqida maʼlumot chiqadi.',
+    print_title: 'Qogʻoz eʼlon chop etish',
+    print_desc: 'Tanlangan hududdagi joylarni katta harfli jadval qilib, koreys va oʻzbek tillarida chop etadi.',
+    print_btn: 'Eʼlonni chop etish',
+    about_title: 'Ushbu qoʻllanma haqida',
+    about_src_q: 'Maʼlumot qayerdan olingan?',
+    about_src_note: 'Ish vaqti roʻyxatdan oʻtmagan joylar "Ish vaqti koʻrsatilmagan" deb belgilanadi. Bayram kunlari ish vaqti farq qilishi mumkin, borishdan oldin qoʻngʻiroq qiling.',
+    about_verify_q: '"Oʻquvchilar tekshirgan" belgisi nimani anglatadi?',
+    about_verify_a: 'Posan oʻrta maktabi oʻquvchilari joyga borib, lavha, ochiqligi va ichki haroratni tekshirgan. Tekshirilgan sana koʻrsatiladi. Belgisi yoʻq joylar hali tekshirilmagan.',
+    about_wrong_q: 'Maʼlumot notoʻgʻri boʻlsa-chi?',
+    about_wrong_a: 'Joy yopiq boʻlsa yoki maʼlumot notoʻgʻri boʻlsa, <a href="https://www.safetyreport.go.kr" target="_blank" rel="noopener">Safety Report (안전신문고)</a> orqali xabar berishingiz yoki joy ichidagi masʼul telefon raqamiga qoʻngʻiroq qilishingiz mumkin.',
+    foot_made: 'Posan oʻrta maktabi oʻquvchilari tomonidan Posan bilim forumining amaliy faoliyati sifatida tayyorlangan.',
+    type_공공시설: 'Davlat muassasasi', type_경로당: 'Keksalar markazi', 'type_은행·편의점 등': 'Bank / doʻkon',
+    st_unknown: 'Ish vaqti koʻrsatilmagan', st_unknown_hours: 'Ish vaqti roʻyxatdan oʻtmagan. Borishdan oldin qoʻngʻiroq qiling.',
+    st_closed_today: 'Bugun yopiq', st_open: 'Hozir ochiq', st_closed_now: 'Hozir ish vaqti emas',
+    days_weekday: 'Ish kunlari (Du–Ju)', days_every: 'Har kuni', days_join: ', ', days_suffix: '',
+    dist: (d) => `Bu yerdan ${d}`, dist_walk: (d, m) => `Bu yerdan ${d} · piyoda taxminan ${m} daqiqa`,
+    ex_weekend_y: 'Dam olish va bayram kunlari ham ochiq deb roʻyxatda', ex_weekend_n: 'Dam olish va bayram kunlari yopiq deb roʻyxatda', ex_night_y: 'Kechasi ham ochiq deb roʻyxatda',
+    verify_badge: (d) => `Oʻquvchilar tekshirgan ${d}`, verify_note: 'Joyidagi izoh (koreyscha): ',
+    lbl_addr: 'Manzil', lbl_hours: 'Ish vaqti', lbl_contact: 'Telefon', lbl_cap: 'Sigʻimi', cap: (n) => `${n} kishi`,
+    btn_call: 'Qoʻngʻiroq', btn_route: 'Yoʻl', btn_speak: 'Tinglash', btn_map: 'Xarita', btn_show: 'Koreyscha koʻrsatish',
+    where_near: 'Sizga eng yaqin', where_all: 'Butun Tegu', count: (w, n) => `${w} · ${n} ta joy`,
+    empty_title: 'Mos joy topilmadi.', empty_body: 'Koʻproq joy turini tanlang yoki "hozir ochiq"ni oʻchiring.',
+    more: (n) => `Yana koʻrsatish (${n} ta qoldi)`,
+    gu_all: 'Butun Tegu', dong_all: 'Hammasi', techno: '현풍·유가 Hyeonpung·Yuga (Technopolis)',
+    senior_note: 'Keksalar markazi (경로당) asosan keksa aholi uchun. Foydalanishdan oldin xodimdan soʻrang yoki qoʻngʻiroq qiling.',
+    pop_call: 'Qoʻngʻiroq', my_loc: 'Siz shu yerdasiz',
+    loc_none: 'Bu qurilmada joylashuv mavjud emas. Quyida hududni tanlang.',
+    loc_wait: 'Joylashuvingiz aniqlanmoqda. Soʻralsa, "Ruxsat berish"ni bosing.',
+    loc_ok: 'Eng yaqin joylar birinchi koʻrsatilmoqda.', loc_clear: 'Joylashuvni tozalash',
+    loc_fail: 'Joylashuvingiz topilmadi. Quyida hududni tanlang.',
+    sp_addr: '', sp_hours: (h) => `Ish vaqti: ${h.replace('~', ' dan ')} gacha`, sp_unknown: 'Ish vaqti roʻyxatdan oʻtmagan. Borishdan oldin qoʻngʻiroq qiling',
+    sp_phone: 'Telefon raqami: ', sp_intro: 'Nomi va manzili ekranda koreys tilida koʻrsatilgan',
+    print_heading: (a) => `Sovuqdan panoh joylari: ${a}`,
+    print_sub: 'Sovuq kunlarda yaqin joyda isining. Borishdan oldin ochiqligini telefon orqali bilib oling.',
+    th_name: 'Nomi', th_addr: 'Manzil', th_hours: 'Ish vaqti', th_tel: 'Telefon',
+    print_more: (n) => `Yana ${n} ta joy roʻyxatga kirmadi. Kichikroq hududni tanlab, qayta chop eting.`,
+    print_119: 'Kimdir juda sovqotgan, hushi joyida boʻlmasa yoki tili duduqlansa, darhol 119 ga qoʻngʻiroq qiling. 1345: rus tilida yordam.',
+    print_call: 'Qoʻngʻiroq qilib bilish', near_area: 'Yaqiningizda', print_mobile: 'Telefonda',
+    src_basis: (snap, n) => `${snap} holatiga, ${n} ta joy.`, src_link: 'Asl maʼlumotni koʻrish', src_prefix: 'Maʼlumot: ',
+    load_fail_t: 'Maʼlumot yuklanmadi.', load_fail_b: 'Internet aloqasini tekshirib, sahifani qayta oching.',
+    show_title: 'Bu ekranni koreys tilida soʻzlashuvchiga koʻrsating', show_close: 'Yopish', reads_as: 'Oʻqilishi',
   },
 };
 

@@ -117,16 +117,29 @@
       <p id="count" aria-live="polite"></p>
     </div>
     <div class="tabs" role="tablist" aria-label="보기 방식" data-i18n-aria="tabs_label">
-      <button type="button" role="tab" id="tab-list" aria-selected="true" aria-controls="list-panel" data-i18n="tab_list">목록으로 보기</button>
-      <button type="button" role="tab" id="tab-map" aria-selected="false" aria-controls="map-panel" data-i18n="tab_map">지도로 보기</button>
+      <button type="button" role="tab" id="tab-map" aria-selected="true" aria-controls="map-panel" data-i18n="tab_map">지도로 보기</button>
+      <button type="button" role="tab" id="tab-list" aria-selected="false" aria-controls="list-panel" data-i18n="tab_list">목록으로 보기</button>
     </div>
-    <div id="list-panel" role="tabpanel" aria-labelledby="tab-list">
+    <div id="map-panel" role="tabpanel" aria-labelledby="tab-map">
+      <div class="map-tools">
+        <button type="button" class="btn ghost" id="map-locate" data-i18n="locate_btn">내 주변 쉼터 찾기</button>
+        <button type="button" class="btn ghost" id="map-fit" data-i18n="map_fit">전체 보기</button>
+      </div>
+      <div id="map" aria-label="쉼터 지도" data-i18n-aria="map_label"></div>
+      <div id="map-card" aria-live="polite"><p class="hint" data-i18n="map_pick">지도에서 점을 누르면 여기에 쉼터 정보가 나와요.</p></div>
+      <div class="map-legend" aria-labelledby="lg-title">
+        <p id="lg-title" class="lg-title" data-i18n="lg_title">점 모양 보는 법</p>
+        <ul id="lg-types"></ul>
+        <ul>
+          <li><span class="dot st-open" aria-hidden="true"></span><span data-i18n="lg_open">지금 운영 중</span></li>
+          <li><span class="dot st-closed" aria-hidden="true"></span><span data-i18n="lg_closed">지금 닫힘</span></li>
+          <li><span class="dot st-unknown" aria-hidden="true"></span><span data-i18n="lg_unknown">운영시간 모름</span></li>
+        </ul>
+      </div>
+    </div>
+    <div id="list-panel" role="tabpanel" aria-labelledby="tab-list" hidden>
       <div id="list"></div>
       <button type="button" class="btn more" id="more-btn" hidden></button>
-    </div>
-    <div id="map-panel" role="tabpanel" aria-labelledby="tab-map" hidden>
-      <div id="map" aria-label="쉼터 지도" data-i18n-aria="map_label"></div>
-      <p class="hint" data-i18n="map_hint">지도의 점을 누르면 쉼터 이름과 전화번호가 나와요.</p>
     </div>
   </section>
 

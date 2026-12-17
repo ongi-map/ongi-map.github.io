@@ -262,3 +262,21 @@ details p { margin: .2rem 0 .7rem; }
   #print-sheet .ps-sub .ps-tr, #print-sheet .ps-119 .ps-tr { font-size: .9em; }
   .show-dialog { display: none !important; }
 }
+
+/* ---------- 지도 강조 ---------- */
+.map-tools { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .6rem; }
+.map-tools .btn { min-height: 3rem; font-size: .95rem; }
+#map { height: 62vh; min-height: 24rem; border: 3px solid var(--primary); box-shadow: 0 6px 22px rgba(0,0,0,.12); }
+.map-legend { margin: .7rem 0; padding: .7rem .9rem; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; font-size: .9rem; }
+.map-legend .lg-title { margin: 0 0 .3rem; font-weight: 800; }
+.map-legend ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.map-legend ul + ul { margin-top: .35rem; }
+.map-legend li { display: flex; align-items: center; gap: .4rem; }
+.dot { display: inline-block; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: #888; border: 3px solid #fff; box-shadow: 0 0 0 1px #888; flex: none; }
+.dot.st-open { background: #888; border-color: #1E9E4A; box-shadow: none; border-width: 4px; }
+.dot.st-closed { background: #888; opacity: .4; }
+.dot.st-unknown { background: #888; border: 2px dashed #333; box-shadow: none; }
+#map-card { margin-top: .7rem; }
+#map-card .card { margin-top: 0; border-color: var(--primary); border-width: 3px; }
+#map-card .hint { margin: .2rem 0; }
+.leaflet-tooltip { font-size: .95rem; font-weight: 700; }
