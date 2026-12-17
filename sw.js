@@ -1,6 +1,6 @@
 /* 오프라인에서도 마지막으로 받은 쉼터 목록을 볼 수 있게 한다 */
-const CACHE = 'hanpa-v1';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
+const CACHE = 'hanpa-v2';
+const SHELL = ['./', 'index.html', 'styles.css', 'i18n.js', 'app.js', 'manifest.webmanifest',
   'data/shelters.json', 'data/verify.json', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

@@ -5,13 +5,43 @@ const PAGE = 20;
 const WALK_M_PER_MIN = 66.7; // 시속 4km (천천히 걷는 속도)
 const TYPES = ['공공시설', '경로당', '은행·편의점 등'];
 const DEFAULT_GU = '달성군';
+const TECHNO = '__techno'; // 현풍읍 + 유가읍 (테크노폴리스 일대)
+const TECHNO_DONGS = ['현풍읍', '유가읍'];
+const TYPE_ORDER = { 공공시설: 0, '은행·편의점 등': 1, 경로당: 2 };
 
 const $ = (s) => document.querySelector(s);
 const state = {
   all: [], verify: {}, meta: {},
   gu: DEFAULT_GU, dong: '', q: '', types: new Set(TYPES), openNow: false,
-  pos: null, shown: PAGE, view: 'list', focusId: null,
+  pos: null, shown: PAGE, view: 'list', focusId: null, lang: 'ko',
 };
+
+/* ---------- 언어 ---------- */
+function t(key, ...args) {
+  const v = (I18N[state.lang] && I18N[state.lang][key]) ?? I18N.ko[key];
+  return typeof v === 'function' ? v(...args) : (v ?? '');
+}
+const foreign = () => state.lang !== 'ko';
+const langInfo = () => LANGS.find((l) => l.code === state.lang) || LANGS[0];
+const typeLabel = (ty) => t('type_' + ty) || ty;
+function guLabel(g) {
+  if (!foreign()) return g;
+  const n = (GU_NAME[state.lang] || {})[g];
+  return n ? `${g} ${n}` : g;
+}
+function dongLabel(d) {
+  if (d === TECHNO) return t('techno');
+  if (!foreign()) return d;
+  return `${d} ${romanizePlace(d)}`;
+}
+function pickLang() {
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q && I18N[q]) return q;
+  const saved = store.get('lang', '');
+  if (saved && I18N[saved]) return saved;
+  const nav = (navigator.language || 'ko').slice(0, 2).toLowerCase();
+  return I18N[nav] ? nav : (nav === 'ko' ? 'ko' : 'en');
+}
 let map = null, markerLayer = null;
 
 /* ---------- 저장된 설정 ---------- */
@@ -31,22 +61,23 @@ function seoulNow() {
   return { day: wd, hm: `${hh}:${get('minute')}` };
 }
 
-function daysText(days) {
+function daysText(days, lang = state.lang) {
   if (!days) return '';
+  const L = I18N[lang], D = DAYS[lang];
   const s = days.join(',');
-  if (s === '월,화,수,목,금') return '평일(월~금)';
-  if (s === '월,화,수,목,금,토,일') return '매일';
-  return days.join('·') + '요일';
+  if (s === '월,화,수,목,금') return L.days_weekday;
+  if (s === '월,화,수,목,금,토,일') return L.days_every;
+  return days.map((d) => D[d] || d).join(L.days_join) + L.days_suffix;
 }
 
 function statusOf(s, now) {
   if (!s.days || !s.open || !s.close) {
-    return { k: 'unknown', t: '운영시간 정보 없음', hours: '등록된 운영시간이 없어요. 가기 전에 전화로 물어보세요.' };
+    return { k: 'unknown', t: t('st_unknown'), hours: t('st_unknown_hours') };
   }
   const hours = `${daysText(s.days)} ${s.open}~${s.close}`;
-  if (!s.days.includes(now.day)) return { k: 'closed', t: '오늘은 쉬는 날', hours };
-  if (now.hm >= s.open && now.hm < s.close) return { k: 'open', t: '지금 운영 중', hours };
-  return { k: 'closed', t: '지금은 운영시간이 아니에요', hours };
+  if (!s.days.includes(now.day)) return { k: 'closed', t: t('st_closed_today'), hours };
+  if (now.hm >= s.open && now.hm < s.close) return { k: 'open', t: t('st_open'), hours };
+  return { k: 'closed', t: t('st_closed_now'), hours };
 }
 
 /* ---------- 거리 ---------- */
@@ -58,8 +89,8 @@ function distM(a, b) {
 }
 function distText(m) {
   const d = m < 1000 ? `${Math.round(m / 10) * 10}m` : `${(m / 1000).toFixed(1)}km`;
-  if (m <= 2500) return `여기서 ${d} · 걸어서 약 ${Math.max(1, Math.round(m / WALK_M_PER_MIN))}분`;
-  return `여기서 ${d}`;
+  if (m <= 2500) return t('dist_walk', d, Math.max(1, Math.round(m / WALK_M_PER_MIN)));
+  return t('dist', d);
 }
 
 /* ---------- 걸러내기 ---------- */
@@ -69,7 +100,8 @@ function filtered() {
   let list = state.all.filter((s) => {
     if (!state.pos) {
       if (state.gu && s.gu !== state.gu) return false;
-      if (state.dong && s.dong !== state.dong) return false;
+      if (state.dong === TECHNO) { if (!TECHNO_DONGS.includes(s.dong)) return false; }
+      else if (state.dong && s.dong !== state.dong) return false;
     }
     if (!state.types.has(s.type)) return false;
     if (q && !(s.name + s.addr + (s.dong || '')).replace(/\s+/g, '').includes(q)) return false;
@@ -80,6 +112,8 @@ function filtered() {
     list = list.map((s) => ({ s, d: distM(state.pos, s) })).sort((a, b) => a.d - b.d).map((x) => ((x.s._d = x.d), x.s));
   } else {
     list.forEach((s) => delete s._d);
+    // 외국어 화면: 누구나 들어가기 쉬운 공공시설·은행을 먼저 보여 준다
+    if (foreign()) list.sort((a, b) => TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.name.localeCompare(b.name, 'ko'));
   }
   return list;
 }
@@ -89,59 +123,74 @@ const ICON = {
   call: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
   route: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></svg>',
   speak: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  show: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 11h6M9 15h3"/></svg>',
   pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/></svg>',
 };
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const canSpeak = 'speechSynthesis' in window;
+function voiceFor(lang) {
+  if (!canSpeak) return null;
+  const pre = lang === 'zh' ? 'zh' : lang;
+  const vs = window.speechSynthesis.getVoices().filter((v) => v.lang && v.lang.toLowerCase().replace('_', '-').startsWith(pre));
+  if (lang === 'zh') return vs.find((v) => /CN|Hans/i.test(v.lang)) || vs[0] || null;
+  return vs[0] || null;
+}
+// 한국어는 음성 목록을 못 받아도 lang 지정으로 대개 읽힌다. 외국어는 해당 음성이 있을 때만 버튼을 보인다.
+const speakable = () => canSpeak && (state.lang === 'ko' || !!voiceFor(state.lang));
 
 function kakaoTo(s) { return `https://map.kakao.com/link/to/${encodeURIComponent(s.name)},${s.lat},${s.lng}`; }
+function googleTo(s) { return `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}&travelmode=walking&hl=${state.lang === 'zh' ? 'zh-CN' : state.lang}`; }
 
 function cardHTML(s, now) {
   const st = statusOf(s, now);
   const v = state.verify[s.id];
   const extra = [];
-  if (s.weekend === 'Y') extra.push('주말·공휴일에도 연다고 등록됨');
-  if (s.weekend === 'N') extra.push('주말·공휴일은 쉰다고 등록됨');
-  if (s.night === 'Y') extra.push('야간에도 연다고 등록됨');
+  if (s.weekend === 'Y') extra.push(t('ex_weekend_y'));
+  if (s.weekend === 'N') extra.push(t('ex_weekend_n'));
+  if (s.night === 'Y') extra.push(t('ex_night_y'));
+  const fx = foreign();
+  const btns = [];
+  btns.push(`<a class="btn" href="${fx ? googleTo(s) : kakaoTo(s)}" target="_blank" rel="noopener">${ICON.route}<span>${esc(t('btn_route'))}</span></a>`);
+  if (speakable()) btns.push(`<button type="button" class="btn" data-speak="${s.id}">${ICON.speak}<span>${esc(t('btn_speak'))}</span></button>`);
+  btns.push(`<button type="button" class="btn" data-onmap="${s.id}">${ICON.pin}<span>${esc(t('btn_map'))}</span></button>`);
+  if (fx) btns.push(`<button type="button" class="btn" data-show="${s.id}">${ICON.show}<span>${esc(t('btn_show'))}</span></button>`);
   return `
   <article class="card${state.focusId === s.id ? ' is-focus' : ''}" id="c-${s.id}" aria-labelledby="n-${s.id}">
     <div class="card-top">
-      <span class="tag">${esc(s.type)}</span>
+      <span class="tag">${esc(typeLabel(s.type))}</span>
       <span class="status ${st.k}">${esc(st.t)}</span>
-      ${v ? `<span class="verify">학생 현장 확인 ${esc(v.date || '')}</span>` : ''}
+      ${v ? `<span class="verify">${esc(t('verify_badge', v.date || ''))}</span>` : ''}
     </div>
-    <h3 id="n-${s.id}">${esc(s.name)}</h3>
+    <h3 id="n-${s.id}" lang="ko">${esc(s.name)}</h3>
+    ${fx ? `<p class="reads"><span>${esc(t('reads_as'))}:</span> <span lang="ko-Latn">${esc(romanizeName(s.name))}</span></p>` : ''}
     ${s._d != null ? `<p class="dist">${esc(distText(s._d))}</p>` : ''}
     <dl class="info">
-      <dt>주소</dt><dd>${esc(s.addr)}</dd>
-      <dt>운영</dt><dd>${esc(st.hours)}${extra.length ? `<br>${esc(extra.join(', '))}` : ''}</dd>
-      ${s.phone ? `<dt>문의</dt><dd>${esc(s.dept || '')} <span class="nw">${esc(s.phone)}</span></dd>` : ''}
-      ${s.cap ? `<dt>정원</dt><dd>${esc(s.cap)}명</dd>` : ''}
+      <dt>${esc(t('lbl_addr'))}</dt><dd lang="ko">${esc(s.addr)}</dd>
+      <dt>${esc(t('lbl_hours'))}</dt><dd>${esc(st.hours)}${extra.length ? `<br>${esc(extra.join(', '))}` : ''}</dd>
+      ${s.phone ? `<dt>${esc(t('lbl_contact'))}</dt><dd>${fx ? '' : esc(s.dept || '') + ' '}<span class="nw">${esc(s.phone)}</span></dd>` : ''}
+      ${s.cap ? `<dt>${esc(t('lbl_cap'))}</dt><dd>${esc(t('cap', s.cap))}</dd>` : ''}
     </dl>
-    ${v && v.note ? `<p class="verify-note">현장 확인 메모: ${esc(v.note)}</p>` : ''}
-    <div class="actions">
-      ${s.phone ? `<a class="btn call" href="tel:${esc(s.phone.replace(/-/g, ''))}">${ICON.call}<span>전화하기 <span class="nw">${esc(s.phone)}</span></span></a>` : ''}
-      <a class="btn" href="${kakaoTo(s)}" target="_blank" rel="noopener">${ICON.route}<span>길찾기</span></a>
-      ${canSpeak ? `<button type="button" class="btn" data-speak="${s.id}">${ICON.speak}<span>소리로 듣기</span></button>` : ''}
-      <button type="button" class="btn" data-onmap="${s.id}">${ICON.pin}<span>지도 보기</span></button>
-    </div>
+    ${fx && s.type === '경로당' ? `<p class="senior-note">${esc(t('senior_note'))}</p>` : ''}
+    ${v && v.note ? `<p class="verify-note">${esc(t('verify_note'))}<span lang="ko">${esc(v.note)}</span></p>` : ''}
+    ${s.phone ? `<a class="btn call" href="tel:${esc(s.phone.replace(/-/g, ''))}">${ICON.call}<span>${esc(t('btn_call'))} <span class="nw">${esc(s.phone)}</span></span></a>` : ''}
+    <div class="actions n${btns.length}">${btns.join('')}</div>
   </article>`;
 }
 
 function render() {
   const list = filtered();
   const now = seoulNow();
-  const where = state.pos ? '내 위치에서 가까운 순' : [state.gu || '대구 전체', state.dong].filter(Boolean).join(' ');
-  $('#count').textContent = `${where} · ${list.length}곳`;
+  const where = state.pos ? t('where_near') : [state.gu ? guLabel(state.gu) : t('where_all'), state.dong ? dongLabel(state.dong) : ''].filter(Boolean).join(' ');
+  $('#count').textContent = t('count', where, list.length);
   if (!list.length) {
-    $('#list').innerHTML = `<div class="empty"><strong>조건에 맞는 쉼터가 없어요.</strong><p>쉼터 종류를 더 고르거나, '지금 문 연 곳만 보기'를 꺼 보세요.</p></div>`;
+    $('#list').innerHTML = `<div class="empty"><strong>${esc(t('empty_title'))}</strong><p>${esc(t('empty_body'))}</p></div>`;
   } else {
     $('#list').innerHTML = list.slice(0, state.shown).map((s) => cardHTML(s, now)).join('');
   }
   const left = list.length - state.shown;
   const more = $('#more-btn');
   more.hidden = left <= 0;
-  more.textContent = `더 보기 (남은 쉼터 ${left}곳)`;
+  more.textContent = t('more', left);
   if (state.view === 'map') drawMap(list);
   renderPrintSheet(list);
 }
@@ -149,15 +198,17 @@ function render() {
 /* ---------- 선택 상자 ---------- */
 function fillGu() {
   const gus = [...new Set(state.all.map((s) => s.gu))].sort((a, b) => a.localeCompare(b, 'ko'));
-  $('#gu-select').innerHTML = `<option value="">대구 전체</option>` + gus.map((g) => `<option${g === state.gu ? ' selected' : ''}>${esc(g)}</option>`).join('');
+  $('#gu-select').innerHTML = `<option value="">${esc(t('gu_all'))}</option>` + gus.map((g) => `<option value="${esc(g)}"${g === state.gu ? ' selected' : ''}>${esc(guLabel(g))}</option>`).join('');
 }
 function fillDong() {
   const dongs = [...new Set(state.all.filter((s) => !state.gu || s.gu === state.gu).map((s) => s.dong).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
-  $('#dong-select').innerHTML = `<option value="">전체</option>` + dongs.map((d) => `<option${d === state.dong ? ' selected' : ''}>${esc(d)}</option>`).join('');
+  const opts = (state.gu === '달성군' ? [TECHNO] : []).concat(dongs);
+  if (state.dong && !opts.includes(state.dong)) state.dong = '';
+  $('#dong-select').innerHTML = `<option value="">${esc(t('dong_all'))}</option>` + opts.map((d) => `<option value="${esc(d)}"${d === state.dong ? ' selected' : ''}>${esc(dongLabel(d))}</option>`).join('');
   $('#dong-select').disabled = !state.gu;
 }
 function fillChips() {
-  $('#type-chips').innerHTML = TYPES.map((t) => `<button type="button" aria-pressed="${state.types.has(t)}" data-type="${esc(t)}">${esc(t)}</button>`).join('');
+  $('#type-chips').innerHTML = TYPES.map((ty) => `<button type="button" aria-pressed="${state.types.has(ty)}" data-type="${esc(ty)}">${esc(typeLabel(ty))}</button>`).join('');
 }
 
 /* ---------- 지도 ---------- */
@@ -179,14 +230,14 @@ function drawMap(list) {
   list.forEach((s) => {
     const st = statusOf(s, now);
     const m = L.circleMarker([s.lat, s.lng], { radius: 12, weight: 3, color: '#fff', fillColor: color[s.type] || '#444', fillOpacity: 1 });
-    m.bindPopup(`<strong>${esc(s.name)}</strong><br>${esc(st.t)}<br>${esc(s.addr)}${s.phone ? `<br><a class="pop-call" href="tel:${esc(s.phone.replace(/-/g, ''))}">전화 ${esc(s.phone)}</a>` : ''}`);
+    m.bindPopup(`<strong>${esc(s.name)}</strong><br>${esc(st.t)}<br>${esc(s.addr)}${s.phone ? `<br><a class="pop-call" href="tel:${esc(s.phone.replace(/-/g, ''))}">${esc(t('pop_call'))} ${esc(s.phone)}</a>` : ''}`);
     m.addTo(markerLayer);
     m._sid = s.id;
     pts.push([s.lat, s.lng]);
   });
   if (state.pos) {
     L.circleMarker([state.pos.lat, state.pos.lng], { radius: 12, weight: 4, color: '#C8781E', fillColor: '#fff', fillOpacity: 1 })
-      .bindTooltip('내 위치', { permanent: true, direction: 'top' }).addTo(markerLayer);
+      .bindTooltip(t('my_loc'), { permanent: true, direction: 'top' }).addTo(markerLayer);
   }
   setTimeout(() => map.invalidateSize(), 50);
   if (state.focusId) {
@@ -212,63 +263,120 @@ function setView(v) {
 }
 
 /* ---------- 음성 안내 ---------- */
-function telForSpeech(t) { return t.replace(/-/g, ', ').split('').join(' ').replace(/ , /g, ', '); }
+function telForSpeech(tel) { return tel.replace(/-/g, ', ').split('').join(' ').replace(/ , /g, ', '); }
 function speak(s) {
-  if (!canSpeak) return;
+  if (!speakable()) return;
   const st = statusOf(s, seoulNow());
-  const parts = [s.name, st.t];
+  const ko = !foreign();
+  const parts = ko ? [s.name, st.t] : [t('sp_intro'), st.t];
   if (s._d != null) parts.push(distText(s._d).replace('·', ','));
-  parts.push('주소, ' + s.addr.replace(/^대구광역시\s*/, '대구 '));
-  if (st.k !== 'unknown') parts.push('운영시간, ' + st.hours.replace('~', '부터 ') + '까지');
-  else parts.push('운영시간이 등록되어 있지 않아요. 가기 전에 전화로 물어보세요');
-  if (s.phone) parts.push('문의 전화, ' + telForSpeech(s.phone));
+  if (ko) parts.push(t('sp_addr') + s.addr.replace(/^대구광역시\s*/, '대구 '));
+  if (st.k !== 'unknown') parts.push(t('sp_hours', st.hours));
+  else parts.push(t('sp_unknown'));
+  if (s.phone) parts.push(t('sp_phone') + telForSpeech(s.phone));
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(parts.join('. '));
-  u.lang = 'ko-KR'; u.rate = 0.85;
-  const ko = window.speechSynthesis.getVoices().find((v) => v.lang && v.lang.startsWith('ko'));
-  if (ko) u.voice = ko;
+  u.lang = langInfo().bcp; u.rate = 0.85;
+  const v = voiceFor(state.lang);
+  if (v) u.voice = v;
   window.speechSynthesis.speak(u);
 }
 
 /* ---------- 내 위치 ---------- */
 function locate() {
   const msg = $('#locate-msg');
-  if (!('geolocation' in navigator)) { msg.textContent = '이 기기에서는 위치를 쓸 수 없어요. 아래에서 동네를 골라 주세요.'; return; }
-  msg.textContent = '위치를 찾고 있어요. 위치 사용을 묻는 창이 뜨면 "허용"을 눌러 주세요.';
+  if (!('geolocation' in navigator)) { msg.textContent = t('loc_none'); return; }
+  msg.textContent = t('loc_wait');
   navigator.geolocation.getCurrentPosition((p) => {
     state.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
     state.shown = PAGE; state.focusId = null;
-    msg.innerHTML = '지금 있는 곳에서 가까운 순서로 보여드려요. <button type="button" class="btn ghost" id="clear-pos">위치 지우기</button>';
+    msg.innerHTML = `${esc(t('loc_ok'))} <button type="button" class="btn ghost" id="clear-pos">${esc(t('loc_clear'))}</button>`;
     render();
     $('#results-title').focus();
   }, () => {
-    msg.textContent = '위치를 찾지 못했어요. 아래에서 구·군과 동네를 골라 주세요.';
+    msg.textContent = t('loc_fail');
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
 }
 
 /* ---------- 인쇄용 안내문 ---------- */
+// 한국어 화면: 한국어만. 외국어 화면: 한국어 + 선택한 언어 병기 (쉼터 이름·주소는 한국어 원문)
 function renderPrintSheet(list) {
   const now = seoulNow();
-  const area = state.pos ? '내 주변' : [state.gu || '대구', state.dong].filter(Boolean).join(' ');
-  const limit = state.pos ? 30 : 60;
-  const typeOrder = { 공공시설: 0, '은행·편의점 등': 1, 경로당: 2 };
+  const fx = foreign();
+  const K = I18N.ko, L = I18N[state.lang];
+  const both = (k, ...a) => {
+    const ko = typeof K[k] === 'function' ? K[k](...a) : K[k];
+    if (!fx) return esc(ko);
+    const tr = typeof L[k] === 'function' ? L[k](...a) : L[k];
+    return `${esc(ko)}<span class="ps-tr" lang="${state.lang}">${esc(tr)}</span>`;
+  };
+  const areaKo = state.pos ? K.near_area : [state.gu || '대구', state.dong === TECHNO ? '현풍·유가' : state.dong].filter(Boolean).join(' ');
+  const areaTr = state.pos ? L.near_area : [state.gu ? guLabel(state.gu).replace(state.gu + ' ', '') : 'Daegu', state.dong ? (state.dong === TECHNO ? 'Hyeonpung·Yuga' : romanizePlace(state.dong)) : ''].filter(Boolean).join(' ');
+  const limit = state.pos ? 30 : (fx ? 40 : 60);
   const sheet = state.pos ? list.slice(0, limit) : list.slice()
-    .sort((a, b) => (typeOrder[a.type] ?? 3) - (typeOrder[b.type] ?? 3) || a.name.localeCompare(b.name, 'ko')).slice(0, limit);
+    .sort((a, b) => (TYPE_ORDER[a.type] ?? 3) - (TYPE_ORDER[b.type] ?? 3) || a.name.localeCompare(b.name, 'ko')).slice(0, limit);
   const rows = sheet.map((s) => {
     const st = statusOf(s, now);
-    const hours = st.k === 'unknown' ? '전화로 확인' : `${esc(daysText(s.days))}<br>${esc(s.open)}~${esc(s.close)}`;
+    let hours;
+    if (st.k === 'unknown') hours = both('print_call');
+    else {
+      hours = `${esc(daysText(s.days, 'ko'))}<br>${esc(s.open)}~${esc(s.close)}`;
+      if (fx) hours += `<span class="ps-tr" lang="${state.lang}">${esc(daysText(s.days))}</span>`;
+    }
     const addr = s.addr.replace(/^대구광역시\s*/, '').replace(new RegExp('^' + s.gu + '\\s*'), '');
-    return `<tr><td class="name">${esc(s.name)}</td><td>${esc(addr)}</td><td>${hours}</td><td class="tel">${esc(s.phone || '')}</td></tr>`;
+    const name = fx ? `${esc(s.name)}<span class="ps-tr">${esc(typeLabel(s.type))}</span>` : esc(s.name);
+    return `<tr><td class="name">${name}</td><td>${esc(addr)}</td><td>${hours}</td><td class="tel">${esc(s.phone || '')}</td></tr>`;
   }).join('');
+  const heading = fx ? `${esc(K.print_heading(areaKo))}<span class="ps-tr" lang="${state.lang}">${esc(L.print_heading(areaTr))}</span>` : esc(K.print_heading(areaKo));
   $('#print-sheet').innerHTML = `
-    <h1>${esc(area)} 한파쉼터 안내</h1>
-    <p class="ps-sub">추운 날에는 가까운 한파쉼터에서 몸을 녹이세요. 가기 전에 전화로 문이 열려 있는지 물어보면 좋습니다.</p>
-    <table><colgroup><col class="c-name"><col class="c-addr"><col class="c-hours"><col class="c-tel"></colgroup><thead><tr><th>쉼터 이름</th><th>주소</th><th>운영시간</th><th>문의 전화</th></tr></thead><tbody>${rows}</tbody></table>
-    ${list.length > limit ? `<p>이 밖에도 ${list.length - limit}곳이 더 있습니다. 읍·면·동을 골라 다시 인쇄하세요.</p>` : ''}
+    <h1>${heading}</h1>
+    <p class="ps-sub">${both('print_sub')}</p>
+    <table><colgroup><col class="c-name"><col class="c-addr"><col class="c-hours"><col class="c-tel"></colgroup><thead><tr><th>${both('th_name')}</th><th>${both('th_addr')}</th><th>${both('th_hours')}</th><th>${both('th_tel')}</th></tr></thead><tbody>${rows}</tbody></table>
+    ${list.length > limit ? `<p>${both('print_more', list.length - limit)}</p>` : ''}
     <div class="ps-end">
-    <p class="ps-119">몸이 많이 차갑고 정신이 흐리거나 말이 어눌하면 바로 119에 전화하세요.</p>
-    <p class="ps-foot">휴대폰으로 보기: ongi-map.github.io (온기 지도) · 출처: ${esc(state.meta.source || '')}, ${esc(state.meta.snapshot || '')} 기준 · 포산고등학교 지식나래포럼 학생 제작</p>
+    <p class="ps-119">${both('print_119')}</p>
+    <p class="ps-foot">${esc(K.print_mobile)}${fx ? ' / ' + esc(L.print_mobile) : ''}: ongi-map.github.io${fx ? '/?lang=' + state.lang : ''} · 출처: ${esc(state.meta.source || '')}, ${esc(state.meta.snapshot || '')} 기준 · 포산고등학교 지식나래포럼 학생 제작${fx ? ' · ' + esc(L.mt_notice.split('.')[0]) + '.' : ''}</p>
     </div>`;
+}
+
+/* ---------- 한국어로 보여주기 ---------- */
+function showKorean(s) {
+  const dlg = $('#show-dialog');
+  $('#show-title').textContent = t('show_title');
+  $('#show-name').textContent = s.name;
+  $('#show-addr').textContent = s.addr;
+  $('#show-tel').textContent = s.phone ? `☎ ${s.phone}` : '';
+  $('#show-close').textContent = t('show_close');
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  $('#show-close').focus();
+}
+
+/* ---------- 언어 적용 ---------- */
+function applyLang() {
+  const L = langInfo();
+  document.documentElement.lang = L.code === 'zh' ? 'zh-Hans' : L.code;
+  document.title = t('title');
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+  document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+  $('#alert-1345').hidden = !foreign();
+  $('#mt-notice').hidden = !foreign() || (REVIEW[state.lang] && REVIEW[state.lang].reviewed);
+  $('#lang-buttons').innerHTML = LANGS.map((l) => `<button type="button" lang="${l.code === 'zh' ? 'zh-Hans' : l.code}" data-lang="${l.code}" aria-pressed="${l.code === state.lang}">${esc(l.native)}</button>`).join('');
+  if (state.meta.source) {
+    const src = `${state.meta.source}, ${t('src_basis', state.meta.snapshot, state.meta.count)}`;
+    $('#source-text').innerHTML = `<span lang="ko">${esc(state.meta.source)}</span>, ${esc(t('src_basis', state.meta.snapshot, state.meta.count))} <a href="${esc(state.meta.sourceUrl)}" target="_blank" rel="noopener">${esc(t('src_link'))}</a>`;
+    $('#foot-source').textContent = t('src_prefix') + src;
+  }
+  if (!state.pos) $('#locate-msg').textContent = t('locate_hint');
+  if (state.all.length) { fillGu(); fillDong(); fillChips(); render(); }
+}
+function setLang(code) {
+  if (!I18N[code] || code === state.lang) return;
+  state.lang = code; store.set('lang', code);
+  const u = new URL(location.href);
+  if (code === 'ko') u.searchParams.delete('lang'); else u.searchParams.set('lang', code);
+  history.replaceState(null, '', u);
+  applyLang();
 }
 
 /* ---------- 설정 ---------- */
@@ -300,19 +408,24 @@ function bind() {
     if (map) setTimeout(() => map.invalidateSize(), 50);
   });
 
+  $('#lang-buttons').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lang]'); if (b) setLang(b.dataset.lang);
+  });
+  $('#show-close').addEventListener('click', () => { const d = $('#show-dialog'); if (d.close) d.close(); else d.removeAttribute('open'); });
+  if (canSpeak) window.speechSynthesis.addEventListener('voiceschanged', () => { if (state.all.length) render(); });
   $('#locate-btn').addEventListener('click', locate);
   $('#locate-msg').addEventListener('click', (e) => {
     if (e.target.closest('#clear-pos')) {
       state.pos = null; state.shown = PAGE;
-      $('#locate-msg').textContent = '버튼을 누르면 지금 있는 곳에서 가까운 순서로 보여드려요.';
+      $('#locate-msg').textContent = t('locate_hint');
       render();
     }
   });
   $('#gu-select').addEventListener('change', (e) => {
     state.gu = e.target.value; state.dong = ''; state.pos = null; state.shown = PAGE; state.focusId = null;
-    store.set('gu', state.gu); fillDong(); render();
+    store.set('gu', state.gu); store.set('dong', ''); fillDong(); render();
   });
-  $('#dong-select').addEventListener('change', (e) => { state.dong = e.target.value; state.pos = null; state.shown = PAGE; render(); });
+  $('#dong-select').addEventListener('change', (e) => { state.dong = e.target.value; store.set('dong', state.dong); state.pos = null; state.shown = PAGE; render(); });
   let t;
   $('#q').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { state.q = e.target.value; state.shown = PAGE; render(); }, 250); });
   $('#type-chips').addEventListener('click', (e) => {
@@ -328,6 +441,8 @@ function bind() {
   $('#list').addEventListener('click', (e) => {
     const sp = e.target.closest('[data-speak]');
     if (sp) { const s = state.all.find((x) => x.id === sp.dataset.speak); if (s) speak(s); return; }
+    const sh = e.target.closest('[data-show]');
+    if (sh) { const s = state.all.find((x) => x.id === sh.dataset.show); if (s) showKorean(s); return; }
     const om = e.target.closest('[data-onmap]');
     if (om) { state.focusId = om.dataset.onmap; setView('map'); $('#map-panel').scrollIntoView({ behavior: 'smooth' }); }
   });
@@ -342,9 +457,15 @@ function bind() {
 
 /* ---------- 시작 ---------- */
 async function init() {
+  state.lang = pickLang();
   applySettings();
   bind();
+  const firstVisit = store.get('gu', null) === null;
   state.gu = store.get('gu', DEFAULT_GU);
+  state.dong = store.get('dong', '');
+  // 외국어로 처음 연 사람은 테크노폴리스(현풍·유가) 묶음부터 보여 준다
+  if (firstVisit && foreign()) { state.gu = DEFAULT_GU; state.dong = TECHNO; }
+  applyLang();
   try {
     const [d, v] = await Promise.all([
       fetch('data/shelters.json').then((r) => r.json()),
@@ -352,12 +473,9 @@ async function init() {
     ]);
     state.all = d.shelters; state.meta = d; state.verify = v.records || {};
     if (state.gu && !state.all.some((s) => s.gu === state.gu)) state.gu = '';
-    const src = `${d.source}, ${d.snapshot} 기준, ${d.count}곳.`;
-    $('#source-text').innerHTML = `${esc(src)} <a href="${esc(d.sourceUrl)}" target="_blank" rel="noopener">원래 자료 보기</a>`;
-    $('#foot-source').textContent = `자료: ${src}`;
-    fillGu(); fillDong(); fillChips(); render();
+    applyLang();
   } catch (e) {
-    $('#list').innerHTML = '<div class="empty"><strong>쉼터 정보를 불러오지 못했어요.</strong><p>인터넷 연결을 확인하고 다시 열어 주세요.</p></div>';
+    $('#list').innerHTML = `<div class="empty"><strong>${esc(t('load_fail_t'))}</strong><p>${esc(t('load_fail_b'))}</p></div>`;
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
